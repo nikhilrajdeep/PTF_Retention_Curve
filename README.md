@@ -73,41 +73,6 @@ SOLUS 100 m soil-property maps for Florida (Nauman et al., 2024) — sand, silt,
 
 `tools/build_cogs.py` rebuilds them from the original GeoTIFFs and leaves those untouched.
 
-## Run it
-
-**Locally (Windows, macOS, Linux)**
-
-```bash
-git clone https://github.com/nikhilrajdeep/PTF_Retention_Curve.git
-cd PTF_Retention_Curve
-python -m venv .venv && .venv\Scripts\activate        # macOS/Linux: source .venv/bin/activate
-pip install -r requirements.txt
-streamlit run app.py
-```
-
-The app opens at `http://localhost:8501`. Any phone or tablet on the same network can use `http://<your-computer-ip>:8501`.
-
-**Free public hosting (Streamlit Community Cloud)**
-
-1. Sign in at <https://share.streamlit.io> with GitHub.
-2. *Create app* → *Deploy a public app from GitHub* → repository `nikhilrajdeep/PTF_Retention_Curve`, branch `main`, main file `app.py`, Python 3.12.
-3. Deploy. The app gets a public `*.streamlit.app` address that works on any device.
-
-**Docker** (Hugging Face Spaces, Render, Google Cloud Run, a lab server)
-
-```bash
-docker build -t ptf-explorer .
-docker run -p 8501:8501 ptf-explorer
-```
-
-**Configuration** (environment variables, all optional)
-
-| Variable | Default | Purpose |
-|---|---|---|
-| `PTF_DATA` | `data/solus_cog`, else `../Soil_Properties_Maps_COG` | Folder **or https URL** of the COGs. GDAL reads COG tiles over HTTP range requests, so the data can live on any static host (S3, Zenodo, a GitHub release) without being downloaded. |
-| `PTF_MODEL_DIR` | `models/ptf_model_bundle` | Folder with the 12 exported ensembles |
-| `PTF_CURVE_PIXELS` | `20000` | Unique-soil threshold for exact area curves |
-
 ## Repository layout
 
 ```
@@ -131,7 +96,7 @@ legacy/                      the original ptf_core.py and Streamlit app, kept fo
 
 If you use the app, the code or the trained models, please cite this repository (see [`CITATION.cff`](CITATION.cff) — GitHub shows a *Cite this repository* button) and the SOLUS data:
 
-> Nauman, T. W., Kienast-Brown, S., Roecker, S. M., Brungard, C., White, D., Philippe, J., & Thompson, J. A. (2024). Soil landscapes of the United States (SOLUS): developing predictive soil property maps of the conterminous United States using hybrid training sets. *Soil Science Society of America Journal*. https://doi.org/10.1002/saj2.20769
+> Deep, N., Babaeian, E., & Grunwald, S. (2026) High-Resolution Mapping of Soil Water Retention Curves across Florida Using Physics-Guided Deep Learning Pedotransfer Functions [Abstract]. CANVAS 2026, Portland, OR. https://scisoc.confex.com/scisoc/2026am/meetingapp.cgi/Paper/175058
 
 ## Licence
 
