@@ -1,0 +1,156 @@
+{
+  "features": [
+    "Sand_pct",
+    "Silt_pct",
+    "Clay_pct",
+    "Depth_harm_cm"
+  ],
+  "best_config": {
+    "hidden": 96,
+    "layers": 2,
+    "activation": "relu",
+    "dropout": 0.05,
+    "lr": 0.0068659115833330665,
+    "weight_decay": 1.0338060843048424e-07,
+    "scheduler": "none",
+    "theta_scale": 0.05,
+    "dry_weight": 10.0,
+    "curve_mix": 0.25,
+    "lambda_ksat": 2.0,
+    "lambda_kh": 0.1,
+    "lambda_prior": 0.005
+  },
+  "final_epochs": 165,
+  "ensemble_members": 10,
+  "physics": {
+    "retention": "IvG Eq.6, theta_s*A+theta_r*ln(h0/h)*(1-A)",
+    "dry_reference_pF": 6.8,
+    "conductivity": "IvG-Mualem with fixed tau=0.5, d(1-S)/h midpoint sum, pF -10:0.04:6.8, clipped S, residual at h0, logK floor -60",
+    "m_relation": "m=1-1/n",
+    "theta_r_bounds": [
+      0.0,
+      0.05
+    ],
+    "theta_s_bounds": [
+      0.0,
+      1.0
+    ],
+    "theta_r_constraint": "0 < theta_r < theta_s/20",
+    "alpha_bounds_1_per_cm": [
+      0.0,
+      1.0
+    ],
+    "n_bounds": [
+      1.0,
+      10.0
+    ],
+    "Ksat_bounds_cm_d": [
+      0.0001,
+      1000000.0
+    ],
+    "tau_fixed": 0.5,
+    "rosetta_mualem_L_fixed": 0.5
+  },
+  "loss": {
+    "family": "Huber",
+    "lambda_SWRC": 1.0,
+    "K_h_space": "log10",
+    "Ksat_space": "log10",
+    "logK_huber_scale": 1.0,
+    "dry_pF_cut": 4.17,
+    "hybrid_normalization": "(1-gamma)*point_normalized + gamma*curve_normalized",
+    "equifinality_regularization": {
+      "type": "weak_curveuid_specific_fitted_parameter_prior",
+      "source_file": "C:\\Users\\Nikhil\\OneDrive - University of Florida\\PhD\\PTF_SWRC project\\Curve_UID_Fitted_VGM_VGDry_PDI_IVG_Parameters.xlsx",
+      "source_sheet": "Parameters_Long",
+      "source_filter": "Model=IVG and Split=Training only",
+      "source_columns_only": [
+        "Curve_UID",
+        "Split",
+        "Model",
+        "theta_r",
+        "theta_s",
+        "log10_alpha",
+        "n"
+      ],
+      "parameters": [
+        "theta_r",
+        "theta_s",
+        "log10_alpha",
+        "n"
+      ],
+      "target": "fitted IVG parameter for the same Curve_UID",
+      "quality_mask": "finite numeric values only; no near-bound filtering and no theta-gap prior filtering",
+      "scale": "max(IQR, 5% hard range); fold-specific training-only during CV, all development/training rows for final ensemble",
+      "boundary_QC_columns_required": false,
+      "Ksat_regularized": false,
+      "lambda_prior": 0.005,
+      "final_training_scales": {
+        "theta_r": 0.006047710310667753,
+        "theta_s": 0.07171124219894409,
+        "log10_alpha": 0.2718951106071472,
+        "n": 2.2685484886169434
+      },
+      "coverage": [
+        {
+          "Parameter": "theta_r",
+          "SourceColumn": "theta_r",
+          "N_IVG_training_rows": 3979,
+          "N_numeric_available": 3979,
+          "N_used_for_prior": 3979,
+          "N_masked_or_missing": 0
+        },
+        {
+          "Parameter": "theta_s",
+          "SourceColumn": "theta_s",
+          "N_IVG_training_rows": 3979,
+          "N_numeric_available": 3979,
+          "N_used_for_prior": 3979,
+          "N_masked_or_missing": 0
+        },
+        {
+          "Parameter": "log10_alpha",
+          "SourceColumn": "log10_alpha",
+          "N_IVG_training_rows": 3979,
+          "N_numeric_available": 3979,
+          "N_used_for_prior": 3979,
+          "N_masked_or_missing": 0
+        },
+        {
+          "Parameter": "n",
+          "SourceColumn": "n",
+          "N_IVG_training_rows": 3979,
+          "N_numeric_available": 3979,
+          "N_used_for_prior": 3979,
+          "N_masked_or_missing": 0
+        }
+      ]
+    }
+  },
+  "uncertainty": {
+    "new_prediction": "10-member deep-ensemble mean +/- 1.96 SD (model/epistemic ensemble spread)",
+    "test_metrics": "Group_ID cluster bootstrap, 1000 repetitions"
+  },
+  "prediction_grid": [
+    -2.0,
+    7.0,
+    0.05
+  ],
+  "plot_ranges": {
+    "theta": [
+      0.0,
+      0.6,
+      0.1
+    ],
+    "pF": [
+      -2.0,
+      7.0,
+      1.0
+    ],
+    "log10_K_cm_d": [
+      -10.0,
+      4.0,
+      2.0
+    ]
+  }
+}

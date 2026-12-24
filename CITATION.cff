@@ -8,14 +8,15 @@ authors:
     affiliation: "Soil, Water, and Ecosystem Sciences, University of Florida"
 repository-code: "https://github.com/nikhilrajdeep/PTF_Retention_Curve"
 license: MIT
-version: 1.0.0
-date-released: 2026-10-19
+version: 1.1.0
+date-released: 2026-12-23
 keywords:
   - pedotransfer function
   - soil water retention curve
   - hydraulic conductivity
   - van Genuchten
   - Peters-Durner-Iden
+  - improved van Genuchten
   - physics-informed machine learning
   - deep ensemble
   - SOLUS
@@ -41,3 +42,22 @@ references:
     journal: "Soil Science Society of America Journal"
     year: 2024
     doi: "10.1002/saj2.20769"
+  - type: article
+    title: "An improved van Genuchten soil water characteristic model to account for surface adsorptive forces"
+    authors:
+      - family-names: Ghorbani
+        given-names: Asghar
+      - family-names: Babaeian
+        given-names: Ebrahim
+      - family-names: Sadeghi
+        given-names: Morteza
+      - family-names: Durner
+        given-names: Wolfgang
+      - family-names: Jones
+        given-names: Scott B.
+      - family-names: van Genuchten
+        given-names: Martinus Th.
+    journal: "Journal of Hydrology"
+    volume: 661
+    start: "133692"
+    year: 2025

@@ -16,7 +16,7 @@ pytestmark = pytest.mark.skipif(not (DATA / "catalog.json").exists(),
 
 
 @pytest.mark.parametrize("family,input_set", [("VGM", "SSC"), ("PDI", "SSCBDOC"),
-                                              ("VGDRY", "SSCOC")])
+                                              ("VGDRY", "SSCOC"), ("IVG", "SSCBD")])
 def test_dedup_is_exact(family, input_set):
     store = raster.SolusStore(DATA)
     en = core.Ensemble.load(ROOT / "models" / "ptf_model_bundle", family, input_set)

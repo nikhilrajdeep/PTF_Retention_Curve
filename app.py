@@ -8,11 +8,11 @@ Streamlit app (works in any modern browser: phone, tablet, laptop).
                           FC, PWP, PAW and the fitted hydraulic parameters
   Tab 2  Raster Predictioncounty / drawn area / point anywhere in Florida ->
                           FC, PWP, PAW, Ksat maps + area-averaged curves
-  Tab 3  Models & method  accuracy of the 12 ensembles and how the app works
+  Tab 3  Models & method  accuracy of the 16 ensembles and how the app works
 
 Run locally:   streamlit run app.py
 Configuration (environment variables, all optional):
-  PTF_MODEL_DIR       folder with the 12 exported ensembles  (models/ptf_model_bundle)
+  PTF_MODEL_DIR       folder with the 16 exported ensembles  (models/ptf_model_bundle)
   PTF_DATA            folder OR https URL of the SOLUS COGs   (data/solus_cog)
   PTF_CURVE_PIXELS    max pixels for exact area curves      (20000)
 
@@ -228,6 +228,8 @@ def manual_tab():
                 rows.append(["Ksat (cm d⁻¹)", f"{10 ** m[0]:.4g}", f"{10 ** lo[0]:.4g} – {10 ** hi[0]:.4g}"])
             else:
                 rows.append([name, f"{m[0]:.4g}", f"{lo[0]:.4g} – {hi[0]:.4g}"])
+        if fam == "IVG":                         # not predicted, but part of K(h)
+            rows.append(["tau", f"{en.bounds['tau']:.4g}", "fixed"])
         st.dataframe(pd.DataFrame(rows, columns=["Parameter", "Ensemble mean", "± 1 SD"]),
                      hide_index=True, use_container_width=True)
 
@@ -550,8 +552,9 @@ monotonic and bounded for every soil.
 | Classic VG | van Genuchten (1980), m = 1 − 1/n | VG–Mualem | θr, θs, α, n, Ks, τ |
 | Enhanced VG | VG with dry-end correction (θr → 0 at pF 6.8) | VG–Mualem | θr, θs, α, n, Ks, τ |
 | PDI | Peters–Durner–Iden: capillary + adsorbed water | capillary + film flow | θr, θs, α, n, Ks, ω, λ |
+| IVG | Improved VG (Ghorbani et al., 2025): θ = θs·A + θr·ln(h₀/h)·(1 − A), with A = [1 + (αh)ⁿ]⁻ᵐ, pF(h₀) = 6.8 and θr < θs/20 | Mualem integral of the IVG curve, solved numerically, τ = 0.5 | θr, θs, α, n, Ks |
 
-Four input sets (SSC, SSC+BD, SSC+OC, SSC+BD+OC) × three families = **12
+Four input sets (SSC, SSC+BD, SSC+OC, SSC+BD+OC) × four families = **16
 ensembles of 10 networks** each. The shaded band is the ensemble mean ± 1 SD
 (epistemic spread across members, not a calibrated predictive interval).
 

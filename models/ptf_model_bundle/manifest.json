@@ -229,6 +229,82 @@
       "conductivity": "complete_PDI_capillary_plus_film_logspace",
       "source_folder": "PDI_DNN_SSCBDOC",
       "size_mb": 0.48
+    },
+    "IVG_SSC": {
+      "status": "ok",
+      "family": "IVG",
+      "family_label": "IVG (improved van Genuchten)",
+      "input_set": "SSC",
+      "input_set_label": "Sand, Silt, Clay",
+      "features": [
+        "Sand_pct",
+        "Silt_pct",
+        "Clay_pct",
+        "Depth_harm_cm"
+      ],
+      "n_members": 10,
+      "retention": "IvG Eq.6, theta_s*A+theta_r*ln(h0/h)*(1-A)",
+      "conductivity": "IvG-Mualem with fixed tau=0.5, d(1-S)/h midpoint sum, pF -10:0.04:6.8, clipped S, residual at h0, logK floor -60",
+      "source_folder": "IVG_ DNN_SSC",
+      "size_mb": 0.45
+    },
+    "IVG_SSCBD": {
+      "status": "ok",
+      "family": "IVG",
+      "family_label": "IVG (improved van Genuchten)",
+      "input_set": "SSCBD",
+      "input_set_label": "Sand, Silt, Clay, Bulk density",
+      "features": [
+        "Sand_pct",
+        "Silt_pct",
+        "Clay_pct",
+        "BD_g_cm3",
+        "Depth_harm_cm"
+      ],
+      "n_members": 10,
+      "retention": "IvG Eq.6, theta_s*A+theta_r*ln(h0/h)*(1-A)",
+      "conductivity": "IvG-Mualem with fixed tau=0.5, d(1-S)/h midpoint sum, pF -10:0.04:6.8, clipped S, residual at h0, logK floor -60",
+      "source_folder": "IVG_ DNN_SSCBD",
+      "size_mb": 2.09
+    },
+    "IVG_SSCOC": {
+      "status": "ok",
+      "family": "IVG",
+      "family_label": "IVG (improved van Genuchten)",
+      "input_set": "SSCOC",
+      "input_set_label": "Sand, Silt, Clay, Organic carbon",
+      "features": [
+        "Sand_pct",
+        "Silt_pct",
+        "Clay_pct",
+        "OC_pct",
+        "Depth_harm_cm"
+      ],
+      "n_members": 10,
+      "retention": "IvG Eq.6, theta_s*A+theta_r*ln(h0/h)*(1-A)",
+      "conductivity": "IvG-Mualem with fixed tau=0.5, d(1-S)/h midpoint sum, pF -10:0.04:6.8, clipped S, residual at h0, logK floor -60",
+      "source_folder": "IVG_ DNN_SSCOC",
+      "size_mb": 2.09
+    },
+    "IVG_SSCBDOC": {
+      "status": "ok",
+      "family": "IVG",
+      "family_label": "IVG (improved van Genuchten)",
+      "input_set": "SSCBDOC",
+      "input_set_label": "Sand, Silt, Clay, Bulk density, Organic carbon",
+      "features": [
+        "Sand_pct",
+        "Silt_pct",
+        "Clay_pct",
+        "BD_g_cm3",
+        "OC_pct",
+        "Depth_harm_cm"
+      ],
+      "n_members": 10,
+      "retention": "IvG Eq.6, theta_s*A+theta_r*ln(h0/h)*(1-A)",
+      "conductivity": "IvG-Mualem with fixed tau=0.5, d(1-S)/h midpoint sum, pF -10:0.04:6.8, clipped S, residual at h0, logK floor -60",
+      "source_folder": "IVG_ DNN_SSCBDOC",
+      "size_mb": 2.09
     }
   }
 }
