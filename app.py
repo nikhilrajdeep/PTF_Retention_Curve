@@ -20,6 +20,7 @@ Author: Nikhil Raj Deep  |  License: MIT (code), CC BY 4.0 (models & derived dat
 """
 from __future__ import annotations
 
+import importlib
 import io
 import json
 import os
@@ -32,7 +33,6 @@ import pandas as pd
 import streamlit as st
 
 from ptf_engine import core, plots, raster
-from ptf_engine.core import FEATURE_LABELS, INPUT_SETS, MODEL_FAMILIES, run_key
 
 ROOT = Path(__file__).resolve().parent
 MODEL_ROOT = Path(os.environ.get("PTF_MODEL_DIR", ROOT / "models" / "ptf_model_bundle"))
@@ -71,6 +71,24 @@ st.markdown("""
   }
   [data-testid="stMetricLabel"] p {font-size: .85rem;}
 </style>""", unsafe_allow_html=True)
+
+
+# ===========================================================================
+# Engine refresh
+# ===========================================================================
+@st.cache_resource(show_spinner=False)
+def _refresh_engine(stamp):
+    """After a git update, Streamlit re-runs app.py but its server can keep the old
+    ptf_engine modules in memory.  Reload them once whenever a file has changed."""
+    for module in (core, plots, raster):
+        importlib.reload(module)
+    return stamp
+
+
+_refresh_engine(tuple(sorted((p.name, p.stat().st_mtime_ns)
+                             for p in (ROOT / "ptf_engine").glob("*.py"))))
+FEATURE_LABELS, INPUT_SETS = core.FEATURE_LABELS, core.INPUT_SETS
+MODEL_FAMILIES, run_key = core.MODEL_FAMILIES, core.run_key
 
 
 # ===========================================================================
