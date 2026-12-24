@@ -15,7 +15,7 @@ jobs:
         run: |
           pip install --index-url https://download.pytorch.org/whl/cpu torch
           pip install -r requirements.txt scikit-learn joblib pytest
-      - name: NumPy/Numba engine == original PyTorch code (all 12 ensembles)
+      - name: NumPy/Numba engine == original PyTorch code (all 16 ensembles)
         run: pytest -q tests/
       - name: Smoke-test the app imports
         run: python -c "import ast; ast.parse(open('app.py').read())"

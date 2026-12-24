@@ -1,14 +1,15 @@
 """
 ptf_engine.core
 ===============
-Torch-free inference for the 12 physics-constrained inverse-PTF ensembles
-(3 model families x 4 input sets).
+Torch-free inference for the 16 physics-constrained inverse-PTF ensembles
+(4 model families x 4 input sets).
 
 The networks are small multilayer perceptrons, so the forward pass is written
 directly in NumPy from the exported weights (tools/export_models.py).  The
 physics (retention + conductivity) is a line-by-line port of ptf_core.py, which
-was itself copied from the training notebooks.  tests/test_engine.py checks
-this module against the original PyTorch code.
+was itself copied from the training notebooks; the IVG physics is ported from
+the IVG training notebook (tests/ivg_reference.py).  tests/ checks this module
+against the original PyTorch code.
 
 Two code paths share the same equations:
 
@@ -48,6 +49,7 @@ MODEL_FAMILIES = {
     "VGM":   dict(label="Classic VG (van Genuchten-Mualem)", short="Classic VG"),
     "VGDRY": dict(label="Enhanced VG (dry-end corrected)",   short="Enhanced VG"),
     "PDI":   dict(label="PDI (Peters-Durner-Iden)",          short="PDI"),
+    "IVG":   dict(label="IVG (improved van Genuchten)",      short="IVG"),
 }
 INPUT_SETS = {
     "SSC":     "Sand, Silt, Clay",
@@ -184,6 +186,57 @@ def pdi_log10k(p, pf, h0_pf=6.8, h0_cm=None, film_a=-1.5, ts_gap=0.01):
     ln_rel = np.logaddexp(np.log1p(-omega) + ln_kcap, np.log(omega) + ln_kfilm)
     ln_rel = np.minimum(ln_rel, 0.0)
     return p["log10_ksat"] + ln_rel / LN10
+
+
+# ---------------------------------------------------------------------------
+# IVG -- improved van Genuchten, Ghorbani et al. (2025), J. Hydrol. 661, 133692
+#
+#   theta(h) = theta_s*A + theta_r*ln(h0/h)*(1 - A),  A = [1 + (alpha h)^n]^(-m)
+#
+# with h0 = 10^6.8 cm.  K(h) is Mualem's integral of that curve with tau = 0.5.
+# It has no closed form, so it is summed on a fixed pF grid from the dry end,
+# exactly as in the training notebook (double precision: the wet-end steps are
+# differences of nearly equal numbers).
+# ---------------------------------------------------------------------------
+def ivg_theta(p, pf, h0_pf=6.8):
+    x = np.minimum(pf, np.float32(h0_pf))
+    n, la, tr, ts = p["n"], p["log_alpha"], p["theta_r"], p["theta_s"]
+    z = -(1.0 - 1.0 / n) * _softplus(n * (la + LN10 * x))
+    return np.clip(ts + (ts - tr * LN10 * (h0_pf - x)) * np.expm1(z), 0.0, 1.0)
+
+
+def _ivg_grid(lo, hi, knots):
+    """pF knots of the Mualem sum and 1/h at the (log) middle of each cell."""
+    g = np.linspace(lo, hi, int(knots))
+    return g, np.exp(-0.5 * LN10 * (g[1:] + g[:-1]))
+
+
+def ivg_log10k(p, pf, h0_pf=6.8, tau=0.5, grid=(-10.0, 6.8, 421), floor=-60.0):
+    f64 = lambda a: np.asarray(a, np.float64)
+    n, tr, ts = f64(p["n"]), f64(p["theta_r"]), f64(p["theta_s"])
+    la = np.log(f64(p["alpha"]))
+    g, inv_h = _ivg_grid(*grid)
+    lo, hi, last = grid[0], grid[1], len(g) - 1
+    per_pf = last / (hi - lo)                                # cells per pF unit
+
+    def deficit(t):                                          # D = 1 - S, clipped
+        x = n * (la + LN10 * t)
+        sp = np.where(x > 40.0, x, np.log1p(np.exp(np.minimum(x, 40.0))))
+        z = -(1.0 - 1.0 / n) * sp
+        return np.clip((ts - tr * LN10 * (h0_pf - t)) * (-np.expm1(z)) / (ts - tr), 0.0, 1.0)
+
+    d = deficit(g[None, :])                                            # (N, G)
+    area = np.concatenate([np.diff(d, axis=1) * inv_h,
+                           (1.0 - d[:, -1:]) * 10.0 ** -h0_pf], axis=1)
+    tail = np.cumsum(area[:, ::-1], axis=1)[:, ::-1]                   # knot -> dry end
+    q = np.broadcast_to(np.clip(f64(pf), lo, hi), (len(d), np.shape(pf)[-1]))
+    j = np.clip(np.floor((q - lo) * per_pf).astype(np.int64) + 1, 1, last)  # next knot
+    dq = deficit(q)
+    part = np.maximum(np.take_along_axis(d, j, 1) - dq, 0.0) * np.exp(-0.5 * LN10 * (g[j] + q))
+    ratio = np.clip((np.take_along_axis(tail, j, 1) + part)
+                    / np.maximum(tail[:, :1], 1.0e-100), 1.0e-30, 1.0)
+    lk = p["log10_ksat"] + tau * np.log10(np.maximum(1.0 - dq, 1.0e-30)) + 2.0 * np.log10(ratio)
+    return np.maximum(lk, floor)
 
 
 # ===========================================================================
@@ -324,6 +377,63 @@ if HAS_NUMBA:
                         pts[i, j - n_curve] = th
         return th_acc.sum(axis=0), t2_acc.sum(axis=0), lk_acc.sum(axis=0), pts
 
+    @nb.njit(**_jit)
+    def _nb_ivg_deficit(pf, la, n, tr, ts, h0_pf):
+        x = n * (la + LN10 * pf)
+        sp = x if x > 40.0 else math.log1p(math.exp(x))
+        a1 = -math.expm1(-(1.0 - 1.0 / n) * sp)                        # 1 - A
+        return min(max((ts - tr * LN10 * (h0_pf - pf)) * a1 / (ts - tr), 0.0), 1.0)
+
+    @nb.njit(parallel=True, **_jit)
+    def _nb_ivg(tr, ts, alpha, n, l10ks, w, pf, n_curve, h0_pf, tau, g, inv_h,
+                floor, block):
+        N = tr.shape[0]
+        P = pf.shape[0]
+        G = g.shape[0]
+        lo, hi = g[0], g[G - 1]
+        per_pf = (G - 1) / (hi - lo)
+        inv_h0 = 10.0 ** -h0_pf
+        nblk = (N + block - 1) // block
+        th_acc = np.zeros((nblk, n_curve))
+        t2_acc = np.zeros((nblk, n_curve))
+        lk_acc = np.zeros((nblk, n_curve))
+        pts = np.empty((N, P - n_curve), dtype=np.float32)
+        for bi in nb.prange(nblk):
+            d = np.empty(G)
+            tail = np.empty(G)
+            i0 = bi * block
+            i1 = min(N, i0 + block)
+            for i in range(i0, i1):
+                ni, tri, tsi, wi = n[i], tr[i], ts[i], w[i]
+                lai = math.log(alpha[i])
+                mi = 1.0 - 1.0 / ni
+                if n_curve > 0:                       # Mualem sum from the dry end
+                    for k in range(G):
+                        d[k] = _nb_ivg_deficit(g[k], lai, ni, tri, tsi, h0_pf)
+                    tail[G - 1] = (1.0 - d[G - 1]) * inv_h0
+                    for k in range(G - 2, -1, -1):
+                        tail[k] = tail[k + 1] + (d[k + 1] - d[k]) * inv_h[k]
+                    total = max(tail[0], 1.0e-100)
+                for j in range(P):
+                    x = min(pf[j], h0_pf)
+                    z = -mi * _nb_softplus(ni * (lai + LN10 * x))
+                    th = tsi + (tsi - tri * LN10 * (h0_pf - x)) * math.expm1(z)
+                    th = min(max(th, 0.0), 1.0)
+                    if j < n_curve:
+                        q = min(max(pf[j], lo), hi)
+                        k = min(max(int(math.floor((q - lo) * per_pf)) + 1, 1), G - 1)
+                        dq = _nb_ivg_deficit(q, lai, ni, tri, tsi, h0_pf)
+                        part = max(d[k] - dq, 0.0) * math.exp(-0.5 * LN10 * (g[k] + q))
+                        ratio = min(max((tail[k] + part) / total, 1.0e-30), 1.0)
+                        lk = (l10ks[i] + tau * math.log10(max(1.0 - dq, 1.0e-30))
+                              + 2.0 * math.log10(ratio))
+                        th_acc[bi, j] += wi * th
+                        t2_acc[bi, j] += wi * th * th
+                        lk_acc[bi, j] += wi * max(lk, floor)
+                    else:
+                        pts[i, j - n_curve] = th
+        return th_acc.sum(axis=0), t2_acc.sum(axis=0), lk_acc.sum(axis=0), pts
+
 
 # ===========================================================================
 # Ensemble
@@ -371,6 +481,8 @@ class Ensemble:
     def param_names(self) -> List[str]:
         if self.family == "PDI":
             return ["theta_r", "theta_s", "alpha", "n", "ksat", "omega", "lambda"]
+        if self.family == "IVG":                    # tau is fixed, not predicted
+            return ["theta_r", "theta_s", "alpha", "n", "ksat"]
         return ["theta_r", "theta_s", "alpha", "n", "ksat", "tau"]
 
     # ---------------------------------------------------------------- network
@@ -380,7 +492,7 @@ class Ensemble:
 
     def params(self, Xs: np.ndarray, k: int) -> Dict[str, np.ndarray]:
         """Network k on already-scaled inputs -> bounded hydraulic parameters,
-        each (N,) float32.  Mirrors InverseVGMPTF / InversePDIPTF.forward."""
+        each (N,) float32.  Mirrors InverseVGMPTF / InversePDIPTF / InverseIVGPTF.forward."""
         h = Xs
         layers = self.layers[k]
         act = _ACT[self.activation]
@@ -391,6 +503,8 @@ class Ensemble:
         s = _sigmoid(raw)
         B = self.bounds
         f32 = np.float32
+        if self.family == "IVG":
+            return self._ivg_params(s)
         tr = f32(B["tr_lo"]) + f32(B["tr_hi"] - B["tr_lo"]) * s[:, 0]
         ts_lower = np.maximum(f32(B["ts_lo"]), tr + f32(B["ts_gap"]))
         ts = ts_lower + (f32(B["ts_hi"]) - ts_lower) * s[:, 1]
@@ -411,6 +525,23 @@ class Ensemble:
             out["tau"] = f32(B["tau_lo"]) + f32(B["tau_hi"] - B["tau_lo"]) * s[:, 5]
         return out
 
+    def _ivg_params(self, s) -> Dict[str, np.ndarray]:
+        """IVG head: 5 outputs; theta_r is a fraction of theta_s (< theta_s/20),
+        alpha is bounded on the linear scale and tau is fixed."""
+        B = self.bounds
+        f32 = np.float32
+        eps = np.finfo(np.float32).eps
+        u = np.clip(s[:, :4], f32(1.0e-12), f32(1.0 - 2.0 * eps))
+        ts = f32(B["ts_lo"]) + f32(B["ts_hi"] - B["ts_lo"]) * u[:, 1]
+        tr = ts * f32(B["tr_max_ratio"]) * u[:, 0]
+        alpha = f32(B["a_lo"]) + f32(B["a_hi"] - B["a_lo"]) * u[:, 2]
+        n = f32(B["n_lo"]) + f32(B["n_hi"] - B["n_lo"]) * np.maximum(u[:, 3], eps)
+        l_klo, l_khi = math.log10(B["k_lo"]), math.log10(B["k_hi"])
+        l10k = f32(l_klo) + f32(l_khi - l_klo) * s[:, 4]
+        return dict(theta_r=tr, theta_s=ts, alpha=alpha, log10_alpha=np.log10(alpha),
+                    log_alpha=np.log(alpha), n=n, m=1.0 - 1.0 / n, log10_ksat=l10k,
+                    ksat=np.exp(l10k * f32(LN10)), tau=np.full_like(n, B["tau"]))
+
     # ---------------------------------------------------------------- physics
     def theta(self, p, pf):
         B = self.bounds
@@ -420,6 +551,8 @@ class Ensemble:
             return pdi_theta(q, pf, B["h0_pf"], B["ts_gap"])
         if self.family == "VGDRY":
             return vgdry_theta(q, pf, B["pf_dry_ref"])
+        if self.family == "IVG":
+            return ivg_theta(q, pf, B["h0_pf"])
         return vg_theta(q, pf)
 
     def log10k(self, p, pf):
@@ -428,6 +561,8 @@ class Ensemble:
         pf = np.asarray(pf, np.float32)[None, :]
         if self.family == "PDI":
             return pdi_log10k(q, pf, B["h0_pf"], B["h0_cm"], B["film_a"], B["ts_gap"])
+        if self.family == "IVG":
+            return ivg_log10k(q, pf, B["h0_pf"], B["tau"], B["k_grid_pf"], B["log10k_floor"])
         return vgm_log10k(q, pf)
 
     # ---------------------------------------------------------------- small N
@@ -498,6 +633,13 @@ class Ensemble:
                         f64(p["omega"]), f64(p["lambda"]), w, pf_all, nC,
                         float(B["h0_pf"]), float(B["h0_cm"]), float(B["film_a"]),
                         float(B["ts_gap"]), block)
+                elif self.family == "IVG":
+                    g, inv_h = _ivg_grid(*B["k_grid_pf"])
+                    th_s, t2_s, lk_s, pts = _nb_ivg(
+                        f64(p["theta_r"]), f64(p["theta_s"]), f64(p["alpha"]),
+                        f64(p["n"]), f64(p["log10_ksat"]), w, pf_all, nC,
+                        float(B["h0_pf"]), float(B["tau"]), g, inv_h,
+                        float(B["log10k_floor"]), block)
                 else:
                     th_s, t2_s, lk_s, pts = _nb_vg_family(
                         f64(p["theta_r"]), f64(p["theta_s"]), f64(p["log_alpha"]),

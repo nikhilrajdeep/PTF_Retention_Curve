@@ -1,5 +1,5 @@
 """
-export_models.py -- turn the 12 trained PyTorch ensembles into a torch-free bundle.
+export_models.py -- turn the 16 trained PyTorch ensembles into a torch-free bundle.
 
 For every run in ptf_model_bundle/<RUN>/ this writes, next to the originals:
 
@@ -14,6 +14,7 @@ needed to run this script once; the app itself then needs neither.
 Usage
 -----
     python tools/export_models.py --bundle models/ptf_model_bundle
+    python tools/export_models.py --bundle models/ptf_model_bundle --family IVG
 """
 from __future__ import annotations
 
@@ -26,7 +27,7 @@ import joblib
 import numpy as np
 import torch
 
-PREFIX = {"VGM": "vgm", "VGDRY": "vgdry", "PDI": "pdi"}
+PREFIX = {"VGM": "vgm", "VGDRY": "vgdry", "PDI": "pdi", "IVG": "ivg_paper"}
 
 
 def linear_layers(state):
@@ -42,7 +43,21 @@ def linear_layers(state):
              b.detach().cpu().numpy().astype(np.float32)) for w, b in layers]
 
 
+def ivg_bounds(ph):
+    """IVG: theta_r_bounds are bounds on the ratio theta_r/theta_s; the K(h) grid is
+    the one in the notebook's ivg_log10k (pF -10 to 6.8 in steps of 0.04)."""
+    return dict(ts_lo=ph["theta_s_bounds"][0], ts_hi=ph["theta_s_bounds"][1],
+                tr_max_ratio=ph["theta_r_bounds"][1],
+                a_lo=ph["alpha_bounds_1_per_cm"][0], a_hi=ph["alpha_bounds_1_per_cm"][1],
+                n_lo=ph["n_bounds"][0], n_hi=ph["n_bounds"][1],
+                k_lo=ph["Ksat_bounds_cm_d"][0], k_hi=ph["Ksat_bounds_cm_d"][1],
+                tau=ph["tau_fixed"], h0_pf=ph["dry_reference_pF"],
+                k_grid_pf=[-10.0, ph["dry_reference_pF"], 421], log10k_floor=-60.0)
+
+
 def bounds(family, ph):
+    if family == "IVG":
+        return ivg_bounds(ph)
     b = dict(tr_lo=ph["theta_r_bounds"][0], tr_hi=ph["theta_r_bounds"][1],
              ts_lo=ph["theta_s_bounds"][0], ts_hi=ph["theta_s_bounds"][1],
              ts_gap=ph["theta_s_minus_theta_r_min"],
@@ -101,8 +116,11 @@ def export_run(run_dir: Path):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--bundle", required=True, type=Path)
+    ap.add_argument("--family", choices=list(PREFIX), help="export only this model family")
     args = ap.parse_args()
     for run_dir in sorted(p for p in args.bundle.iterdir() if (p / "ensemble_models").exists()):
+        if args.family and run_dir.name.split("_", 1)[0] != args.family:
+            continue
         m = export_run(run_dir)
         print(f"{m['run']:15s} {m['n_members']} members, {m['n_linear']} linear layers, "
               f"{m['activation']}, features={m['features']}")

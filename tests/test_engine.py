@@ -1,6 +1,7 @@
 """
 Equivalence tests: the torch-free engine must reproduce the original
-PyTorch inference code (legacy/ptf_core.py) for all 12 ensembles.
+PyTorch inference code (legacy/ptf_core.py) for the 12 VG, Enhanced VG and PDI
+ensembles.  The four IVG ensembles are tested in test_ivg.py.
 
     pytest -q tests/test_engine.py            (needs torch + scikit-learn)
 
